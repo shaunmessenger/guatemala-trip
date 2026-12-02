@@ -147,6 +147,11 @@
       });
       return { coords: parts.flatMap((part) => part.coords), parts };
     });
+    // The flight home, drawn on the way into the last chapter.
+    if (story.outro.home) {
+      const coords = greatCircle(stops[stops.length - 1].coords, stops[0].coords, 96);
+      legs.push({ coords, parts: [{ mode: "flight", coords }] });
+    }
 
     const fromHash = chapters.findIndex((c) => "#" + c.id === location.hash);
     index = fromHash > 0 ? fromHash : 0;
@@ -658,8 +663,11 @@
     setCityColors(chapters[i]);
 
     const chapter = chapters[i];
-    const forward = !instant && i === from + 1 && chapter.type === "stop";
-    setRoute(forward ? chapter.stopIndex - 1 : chapter.stopIndex);
+    const home = chapter.type === "outro" && story.outro.home;
+    const forward = !instant && i === from + 1 && (chapter.type === "stop" || home);
+    // Legs into each stop are numbered from 1; the flight home comes after the last.
+    const leg = home ? legs.length : chapter.stopIndex;
+    setRoute(forward ? leg - 1 : leg);
 
     const camera = cameraFor(i);
     if (instant) {
@@ -670,13 +678,13 @@
     const duration = flightDuration(from, i);
     let settle = duration;
     if (forward && duration > 0) {
-      animateLeg(chapter.stopIndex - 1, duration, token);
+      animateLeg(leg - 1, duration, token);
       settle = Math.max(duration, showWindows(chapter, duration, token));
     }
     map.flyTo({ ...camera, duration, curve: 1.5, essential: true });
     setTimeout(() => {
       if (token !== navToken) return;
-      setRoute(chapter.stopIndex);
+      setRoute(leg);
       clearActiveLeg();
       arrive(i, token);
     }, settle + 80);
@@ -691,6 +699,7 @@
   let portholeShown = 0;
 
   function showWindows(chapter, duration, token) {
+    if (chapter.type !== "stop") return 0;
     const coords = legs[chapter.stopIndex - 1].coords;
     const along = (at) => {
       if (!at) return 1;
@@ -887,6 +896,11 @@
       const text = el("div", "text");
       text.append(paragraphs(story.outro.text));
       body.append(text);
+      if (story.outro.home) {
+        const section = el("div", "section");
+        section.append(factBox(story.outro.home));
+        body.append(section);
+      }
     } else {
       const stop = chapter.stop;
       body.append(el("p", "eyebrow", stop.theme), el("h2", "", stop.name), el("p", "dates", stop.dates));
